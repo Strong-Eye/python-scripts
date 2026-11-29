@@ -27,6 +27,9 @@ COMPONENTES_PADRAO = ["cpu", "ram", "disco", "rede"]
 MAX_HISTORICO = 30
 COMPONENTES_JSON = ["ram", "cpu", "disco"]
 
+MAX_HISTORICO = 30
+MAX_HISTORICO_PROCESSOS = 10
+
 STATUS_ZUMBI = {"zombie", "stopped"}
 
 # Teto das previsões dos componentes percentuais. A rede é medida em Mbps, então não entra.
@@ -225,6 +228,16 @@ def montar_registro(grupo):
     processos = parse_processos(u.get("top_processos"))
     tem_lista = len(processos) > 0
 
+    # Últimos registros de processos e threads, cada um com o horário da captura
+    historico_processos = [
+        {
+            "horario": linha["data/hora"].strftime("%Y-%m-%d %H:%M:%S"),
+            "total_processos": _int(linha.get("total_processos")),
+            "total_threads": _int(linha.get("total_threads"))
+        }
+        for _, linha in grupo.tail(MAX_HISTORICO_PROCESSOS).iterrows()
+    ]
+
     return {
         "uuid": u["uuid"],
         "maquina": u.get("maquina"),
@@ -247,6 +260,7 @@ def montar_registro(grupo):
         "processos": {
             "TOTAL_PROCESSOS": _int(u.get("total_processos")),
             "TOTAL_THREADS": _int(u.get("total_threads")),
+            "HISTORICO": historico_processos,
             "30_PROCESSOS": processos[:30],
             "PROCESSOS_ZUMBI": contar_zumbis(processos) if tem_lista else None
         },
@@ -254,14 +268,20 @@ def montar_registro(grupo):
         "componentes": [
             {comp.upper(): {
                 "historico": [
-                    round(float(v), 2) for v in grupo[comp].tail(MAX_HISTORICO)
+                    {
+                        "horario": horario.strftime("%Y-%m-%d %H:%M:%S"),
+                        "valor": round(float(v), 2)
+                    }
+                    for horario, v in zip(
+                        grupo["data/hora"].tail(MAX_HISTORICO),
+                        grupo[comp].tail(MAX_HISTORICO)
+                    )
                 ],
                 "ultimo_valor": round(float(grupo[comp].iloc[-1]), 2)
             }}
             for comp in COMPONENTES_JSON
         ]
     }
-
 
 def montar_json_empresa(df_empresa):
     """Objeto com a lista de radares: {"dados": [{"id_radar": 12, ...}, {"id_radar": 13, ...}]}"""
@@ -481,8 +501,12 @@ def montar_previsao_empresa(df_empresa, clima):
     """Objeto com a lista de radares: {"dados": [{"id_radar": 12, "uuid": ..., "cpu": {...}, ...}]}"""
     radares = []
     for _, df_radar in df_empresa.groupby("id_radar"):
+        ultimo = df_radar.sort_values("data/hora").iloc[-1]
+        modelo = ultimo.get("maquina")
+
         radares.append({
             "id_radar": int(df_radar["id_radar"].iloc[0]),
+            "modelo": None if pd.isna(modelo) else modelo,
             "uuid": df_radar["uuid"].iloc[0],
             **prever_numpy(df_radar, clima)
         })
