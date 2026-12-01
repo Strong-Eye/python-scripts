@@ -1,0 +1,7 @@
+# boto3 já vem no runtime do AWS Lambda; mantido aqui para testes locais
+boto3==1.43.107
+pandas==3.0.6
+numpy==2.5.3
+requests==2.34.2
+# usado por etl_silver.py e etl_gold.py (fixe a versão que você usa no Lambda)
+mysql-connector-python

@@ -1,6 +1,9 @@
 .venv
-*.csv
 .env
+*.csv
+__pycache__/
+*.pyc
+*.zip
 teste*
 01-bronze
 02-silver
